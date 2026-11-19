@@ -55,3 +55,6 @@ src/test/resources/keys/private.pem
 
 ### ODD feature documents (local task tracking) ###
 odd/
+
+# k6 run output (evidence lives in the thesis)
+load-tests/results/
