@@ -1,9 +1,16 @@
 package bo.edu.univalle.sis.ue6dejunio_api.infrastructure.ratelimit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import jakarta.servlet.FilterChain;
+import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
@@ -12,6 +19,9 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.oauth2.jwt.BadJwtException;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 
 /**
  * Pure unit tests for {@link RateLimitingFilter}: no Spring context, no DB, no Docker — drives the
@@ -24,9 +34,11 @@ class RateLimitingFilterTest {
 
     private RateLimitProperties properties;
     private InMemoryBucketStore store;
+    private JwtDecoder jwtDecoder;
 
     @BeforeEach
     void setUp() {
+        jwtDecoder = mock(JwtDecoder.class);
         properties = new RateLimitProperties();
         properties.setEnabled(true);
         properties.getLogin().setCapacity(5);
@@ -39,7 +51,39 @@ class RateLimitingFilterTest {
     }
 
     private RateLimitingFilter filter(ClientIpResolver ipResolver) {
-        return new RateLimitingFilter(properties, ipResolver, store);
+        return new RateLimitingFilter(properties, ipResolver, store, jwtDecoder);
+    }
+
+    /** Teaches the mocked decoder to accept {@code token} as a verified JWT for {@code subject}. */
+    private void acceptToken(String token, String subject) {
+        Jwt jwt =
+                Jwt.withTokenValue(token)
+                        .header("alg", "RS256")
+                        .subject(subject)
+                        .issuedAt(Instant.now())
+                        .expiresAt(Instant.now().plusSeconds(600))
+                        .build();
+        when(jwtDecoder.decode(token)).thenReturn(jwt);
+    }
+
+    private static MockHttpServletRequest apiRequest(String bearerToken) {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/courses");
+        if (bearerToken != null) {
+            request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer " + bearerToken);
+        }
+        return request;
+    }
+
+    /** Sends {@code times} requests and returns the status of the last one. */
+    private static int sendTimes(
+            RateLimitingFilter filter, MockHttpServletRequest request, int times) throws Exception {
+        int status = 0;
+        for (int i = 0; i < times; i++) {
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            filter.doFilter(request, response, countingChain(new AtomicInteger()));
+            status = response.getStatus();
+        }
+        return status;
     }
 
     private static ClientIpResolver fixedIp(String ip) {
@@ -66,7 +110,11 @@ class RateLimitingFilterTest {
         return request;
     }
 
-    /** Builds a syntactically valid (but unsigned) JWT — the filter never verifies signatures. */
+    /**
+     * Builds a syntactically valid (but unsigned) JWT. The endpoint-specific keys read its subject
+     * without verifying it; the global limiter does not accept it (the mocked decoder returns
+     * nothing for it), so it falls back to the IP bucket.
+     */
     private static String fakeJwt(String subject) {
         Base64.Encoder encoder = Base64.getUrlEncoder().withoutPadding();
         String header =
@@ -153,6 +201,91 @@ class RateLimitingFilterTest {
 
         assertThat(fourthResponse.getStatus()).isEqualTo(429);
         assertThat(fourthResponse.getHeader(HttpHeaders.RETRY_AFTER)).isNotNull();
+    }
+
+    /**
+     * Behind the web proxy or a school NAT every user arrives from one address, so the global
+     * budget belongs to the verified user: spending one user's budget never throttles another.
+     */
+    @Test
+    void globalLimiter_twoVerifiedUsersFromSameIp_eachGetOwnBudget() throws Exception {
+        properties.getGlobal().setCapacity(3);
+        properties.getGlobal().setRefillPerMinute(3);
+        acceptToken("token-a", "user-a");
+        acceptToken("token-b", "user-b");
+        RateLimitingFilter filter = filter(fixedIp(FIXED_IP));
+
+        int userAFourth = sendTimes(filter, apiRequest("token-a"), 4);
+        int userBFirst = sendTimes(filter, apiRequest("token-b"), 1);
+
+        assertThat(userAFourth).isEqualTo(429);
+        assertThat(userBFirst).isEqualTo(200);
+        // Decoded once per request, never twice.
+        verify(jwtDecoder, times(4)).decode("token-a");
+        verify(jwtDecoder, times(1)).decode("token-b");
+    }
+
+    @Test
+    void globalLimiter_sameVerifiedUserFromTwoIps_sharesOneBudget() throws Exception {
+        properties.getGlobal().setCapacity(3);
+        properties.getGlobal().setRefillPerMinute(3);
+        acceptToken("token-a", "user-a");
+        RateLimitingFilter filter = filter(HttpServletRequest::getRemoteAddr);
+        MockHttpServletRequest fromFirstIp = apiRequest("token-a");
+        fromFirstIp.setRemoteAddr("198.51.100.1");
+        MockHttpServletRequest fromSecondIp = apiRequest("token-a");
+        fromSecondIp.setRemoteAddr("198.51.100.2");
+
+        sendTimes(filter, fromFirstIp, 3);
+        int fromSecondIpStatus = sendTimes(filter, fromSecondIp, 1);
+
+        assertThat(fromSecondIpStatus).isEqualTo(429);
+    }
+
+    /**
+     * A token the decoder does not verify must never earn its own bucket — otherwise anyone could
+     * bypass the limit by minting random subjects. It is limited by IP, together with anonymous
+     * requests from that address.
+     */
+    @Test
+    void globalLimiter_unverifiedToken_sharesIpBucketWithAnonymousRequests() throws Exception {
+        properties.getGlobal().setCapacity(3);
+        properties.getGlobal().setRefillPerMinute(3);
+        when(jwtDecoder.decode("forged")).thenThrow(new BadJwtException("bad signature"));
+        when(jwtDecoder.decode("broken")).thenThrow(new IllegalStateException("boom"));
+        when(jwtDecoder.decode("no-subject"))
+                .thenReturn(
+                        Jwt.withTokenValue("no-subject")
+                                .header("alg", "RS256")
+                                .claim("scope", "x")
+                                .build());
+        RateLimitingFilter filter = filter(fixedIp(FIXED_IP));
+
+        sendTimes(filter, apiRequest("forged"), 1);
+        sendTimes(filter, apiRequest("broken"), 1);
+        sendTimes(filter, apiRequest("no-subject"), 1);
+        int anonymousStatus = sendTimes(filter, apiRequest(null), 1);
+        int forgedAgainStatus = sendTimes(filter, apiRequest("forged"), 1);
+
+        assertThat(anonymousStatus).isEqualTo(429);
+        assertThat(forgedAgainStatus).isEqualTo(429);
+    }
+
+    @Test
+    void globalLimiter_anonymousRequests_limitedByIp_withoutTouchingVerifiedUser()
+            throws Exception {
+        properties.getGlobal().setCapacity(3);
+        properties.getGlobal().setRefillPerMinute(3);
+        acceptToken("token-a", "user-a");
+        RateLimitingFilter filter = filter(fixedIp(FIXED_IP));
+
+        int anonymousFourth = sendTimes(filter, apiRequest(null), 4);
+        int verifiedUserStatus = sendTimes(filter, apiRequest("token-a"), 1);
+
+        assertThat(anonymousFourth).isEqualTo(429);
+        assertThat(verifiedUserStatus).isEqualTo(200);
+        // Requests without a Bearer header never reach the decoder.
+        verify(jwtDecoder, times(1)).decode(anyString());
     }
 
     @Test

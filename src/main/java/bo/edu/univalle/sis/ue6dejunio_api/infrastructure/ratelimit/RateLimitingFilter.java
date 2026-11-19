@@ -18,14 +18,23 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * Enforces per-request throttling before authentication runs. Order of checks per request:
- * endpoint-specific limiter (login / change-password / change-email), then the global per-IP
- * limiter. Any rejection short-circuits with {@code 429 Too Many Requests} + {@code Retry-After},
- * identical regardless of whether the submitted email exists, and never invokes downstream
- * authentication.
+ * endpoint-specific limiter (login / change-password / change-email / forgot / reset), then the
+ * global limiter. Any rejection short-circuits with {@code 429 Too Many Requests} + {@code
+ * Retry-After}, identical regardless of whether the submitted email exists, and never invokes
+ * downstream authentication.
+ *
+ * <p>The global limiter is per verified user, falling back to per IP. Behind the web proxy, or a
+ * school behind one NAT address, every member of staff arrives from the same IP, so a per-IP budget
+ * is shared by the whole school and throttles normal work. The user is taken only from a bearer
+ * token the app's {@link JwtDecoder} verifies (signature and expiry): an unverified subject would
+ * let anyone mint fresh buckets with made-up tokens and bypass the limit, so a missing, forged,
+ * expired or otherwise undecodable token is limited by IP, together with anonymous traffic.
  *
  * <p>Deliberately NOT a {@code @Component}: {@link OncePerRequestFilter} implements {@code
  * jakarta.servlet.Filter}, and {@code @WebMvcTest} slices auto-register any {@code Filter}-typed
@@ -50,16 +59,21 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     private final RateLimitProperties properties;
     private final ClientIpResolver ipResolver;
     private final RateLimitStore store;
+    private final JwtDecoder jwtDecoder;
     // Deliberately NOT a Spring-managed bean: this app's Boot 4 auto-configuration wires the new
     // Jackson 3 (tools.jackson) JsonMapper for MVC, not a classic com.fasterxml ObjectMapper bean.
     // A private, lightweight instance is sufficient for this filter's own key-only JSON parsing.
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public RateLimitingFilter(
-            RateLimitProperties properties, ClientIpResolver ipResolver, RateLimitStore store) {
+            RateLimitProperties properties,
+            ClientIpResolver ipResolver,
+            RateLimitStore store,
+            JwtDecoder jwtDecoder) {
         this.properties = properties;
         this.ipResolver = ipResolver;
         this.store = store;
+        this.jwtDecoder = jwtDecoder;
     }
 
     @Override
@@ -117,7 +131,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             }
         }
 
-        ConsumptionProbe globalProbe = tryConsume("global:" + ip, properties.getGlobal());
+        ConsumptionProbe globalProbe = tryConsume(globalKey(request, ip), properties.getGlobal());
         if (!globalProbe.isConsumed()) {
             writeTooManyRequests(response, globalProbe);
             return;
@@ -183,6 +197,41 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             return (subject == null || subject.isBlank()) ? UNKNOWN_SUBJECT : subject;
         } catch (Exception ex) {
             return UNKNOWN_SUBJECT;
+        }
+    }
+
+    /**
+     * Global bucket key: {@code global:user:<sub>} when the bearer token passes the app's {@link
+     * JwtDecoder} (signature and expiry verified) and carries a subject; {@code global:ip:<ip>}
+     * otherwise. Decodes at most once per request, and only when a Bearer header is present.
+     */
+    private String globalKey(HttpServletRequest request, String ip) {
+        String subject = verifiedSubject(request);
+        return subject != null ? "global:user:" + subject : "global:ip:" + ip;
+    }
+
+    /**
+     * Returns the subject of a verified bearer token, or {@code null} when there is no token or it
+     * does not verify. Unlike {@link #extractUserId}, a forged or expired token yields nothing, so
+     * it cannot mint its own bucket.
+     */
+    private String verifiedSubject(HttpServletRequest request) {
+        String header = request.getHeader(HttpHeaders.AUTHORIZATION);
+        if (header == null || !header.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            return null;
+        }
+        String token = header.substring(7).trim();
+        if (token.isEmpty()) {
+            return null;
+        }
+        try {
+            Jwt jwt = jwtDecoder.decode(token);
+            String subject = jwt == null ? null : jwt.getSubject();
+            return (subject == null || subject.isBlank()) ? null : subject;
+        } catch (RuntimeException ex) {
+            // JwtException for a bad signature, expiry or malformed token; anything else the
+            // decoder throws gets the same treatment. Rate limiting must never fail the request.
+            return null;
         }
     }
 

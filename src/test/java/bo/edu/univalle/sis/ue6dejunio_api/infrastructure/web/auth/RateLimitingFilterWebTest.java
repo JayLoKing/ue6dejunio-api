@@ -102,8 +102,11 @@ class RateLimitingFilterWebTest {
 
         @Bean
         RateLimitingFilter rateLimitingFilter(
-                RateLimitProperties properties, ClientIpResolver ipResolver, RateLimitStore store) {
-            return new RateLimitingFilter(properties, ipResolver, store);
+                RateLimitProperties properties,
+                ClientIpResolver ipResolver,
+                RateLimitStore store,
+                JwtDecoder jwtDecoder) {
+            return new RateLimitingFilter(properties, ipResolver, store, jwtDecoder);
         }
     }
 
