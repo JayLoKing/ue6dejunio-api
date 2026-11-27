@@ -24,6 +24,13 @@ public interface IAssessmentScoreDomain {
     List<AssessmentScore> listByCourseEnrollment(UUID courseEnrollmentId);
 
     /**
+     * Every score of the subject and trimester across the whole roster: the ones on its activity
+     * items and the ones on its directly scored criteria, what {@link #listByEvent} and {@link
+     * #listByCriterion} return for all its targets together.
+     */
+    List<AssessmentScore> listByClassGroupAndTrimester(UUID classGroupId, Integer trimester);
+
+    /**
      * Average of each dimension over its criteria, not over its raw scores: every criterion first
      * averages its own activity items, and only then do the criteria average into the dimension. A
      * criterion with ten items therefore weighs the same as one scored directly.

@@ -42,6 +42,30 @@ public interface JpaAssessmentScoreRepository extends JpaRepository<AssessmentSc
     List<AssessmentScoreEntity> findByCourseEnrollment_Id(UUID courseEnrollmentId);
 
     /**
+     * Every score of one subject and trimester, whichever target it hangs off: an activity item, or
+     * a criterion scored directly. The criterion that decides the subject and trimester is the
+     * item's own or the direct one, hence the COALESCE — the same rule {@link
+     * #dimensionAverageRows} applies in SQL.
+     *
+     * <p>The joins are explicit LEFT JOINs because implicit path navigation compiles to inner
+     * joins, which would drop every directly scored row. The graph fetches both targets in the same
+     * statement; without it each EAGER target costs a round trip per row.
+     */
+    @EntityGraph(attributePaths = {"event", "event.criterion", "criterion"})
+    @Query(
+            """
+        SELECT s FROM AssessmentScoreEntity s
+        LEFT JOIN s.event ev
+        LEFT JOIN ev.criterion evc
+        LEFT JOIN s.criterion dc
+        WHERE COALESCE(evc.classGroup.id, dc.classGroup.id) = :classGroupId
+          AND COALESCE(evc.trimester, dc.trimester) = :trimester
+        ORDER BY s.createdAt, s.id
+        """)
+    List<AssessmentScoreEntity> findByClassGroupAndTrimester(
+            @Param("classGroupId") UUID classGroupId, @Param("trimester") Integer trimester);
+
+    /**
      * Scores reach a subject through either target, so both branches are spelled out: a criterion
      * scored directly has no event to walk through.
      *

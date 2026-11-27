@@ -109,6 +109,12 @@ public class AssessmentScoreRepositoryAdapter implements IAssessmentScoreDomain 
     }
 
     @Override
+    public List<AssessmentScore> listByClassGroupAndTrimester(
+            UUID classGroupId, Integer trimester) {
+        return toDomains(scoreRepo.findByClassGroupAndTrimester(classGroupId, trimester));
+    }
+
+    @Override
     public List<DimensionAvg> dimensionAverages(
             UUID courseEnrollmentId, UUID classGroupId, Integer trimester) {
         return scoreRepo.dimensionAverageRows(courseEnrollmentId, classGroupId, trimester).stream()
