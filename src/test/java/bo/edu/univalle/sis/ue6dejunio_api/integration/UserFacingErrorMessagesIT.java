@@ -106,4 +106,24 @@ class UserFacingErrorMessagesIT extends AbstractIntegrationTest {
                                                 + " marcados e intenta de nuevo."))
                 .andExpect(jsonPath("$.details").isArray());
     }
+
+    /**
+     * A browser set to English must not turn the per-field messages English: the school reads
+     * Spanish whatever the machine's language, and Hibernate Validator ships an English bundle that
+     * would answer for {@code Accept-Language: en} if nothing outranked it.
+     */
+    @Test
+    void fieldMessages_staySpanish_forAnEnglishBrowser() throws Exception {
+        mvc.perform(
+                        post("/api/auth/login")
+                                .header("Accept-Language", "en")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"email\":\"not-an-email\",\"password\":\"Secreta123\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details[0].field").value("email"))
+                .andExpect(
+                        jsonPath("$.details[0].message")
+                                .value("Ingresa un correo electrónico válido."));
+    }
 }
