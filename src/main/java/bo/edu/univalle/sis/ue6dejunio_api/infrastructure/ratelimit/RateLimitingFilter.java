@@ -53,8 +53,11 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     private static final String FORGOT_PASSWORD_PATH = "/api/auth/forgot-password";
     private static final String RESET_PASSWORD_PATH = "/api/auth/reset-password";
     private static final String UNKNOWN_SUBJECT = "unknown";
+    // Shown to the user as is by the web, so it is Spanish and says what to do. Kept ASCII on
+    // purpose: the body never depends on how a client decodes it.
     private static final String TOO_MANY_REQUESTS_BODY =
-            "{\"message\":\"Too many requests. Please try again later.\"}";
+            "{\"message\":\"Hiciste demasiadas solicitudes seguidas. "
+                    + "Espera unos segundos y vuelve a intentarlo.\"}";
 
     private final RateLimitProperties properties;
     private final ClientIpResolver ipResolver;

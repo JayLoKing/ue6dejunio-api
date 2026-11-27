@@ -18,7 +18,9 @@ public class CorsConfig {
         config.setAllowedOrigins(Arrays.asList(allowedOrigins.split(",")));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
-        config.setExposedHeaders(List.of("Authorization", "Location"));
+        // Retry-After rides on every 429 the rate limiter answers; unexposed, the browser hides it
+        // and the web cannot tell the user how long to wait.
+        config.setExposedHeaders(List.of("Authorization", "Location", "Retry-After"));
         config.setAllowCredentials(true);
         config.setMaxAge(3600L);
 

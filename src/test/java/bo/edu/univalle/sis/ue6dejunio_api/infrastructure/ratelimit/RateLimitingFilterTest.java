@@ -201,6 +201,11 @@ class RateLimitingFilterTest {
 
         assertThat(fourthResponse.getStatus()).isEqualTo(429);
         assertThat(fourthResponse.getHeader(HttpHeaders.RETRY_AFTER)).isNotNull();
+        // The web shows this message as is, so it speaks to the user and says what to do.
+        assertThat(fourthResponse.getContentAsString(StandardCharsets.UTF_8))
+                .isEqualTo(
+                        "{\"message\":\"Hiciste demasiadas solicitudes seguidas. "
+                                + "Espera unos segundos y vuelve a intentarlo.\"}");
     }
 
     /**
