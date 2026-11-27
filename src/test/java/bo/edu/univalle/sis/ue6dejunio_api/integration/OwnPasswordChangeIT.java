@@ -86,6 +86,9 @@ class OwnPasswordChangeIT extends AbstractIntegrationTest {
                                                 + emailOf(me)
                                                 + "\",\"password\":\"OtraClave99\"}"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.message").value("Credenciales inválidas"));
+                .andExpect(
+                        jsonPath("$.message")
+                                .value(
+                                        "Correo o contraseña incorrectos. Revisa que estén bien escritos; si olvidaste tu contraseña, usa «¿Olvidaste tu contraseña?»."));
     }
 }

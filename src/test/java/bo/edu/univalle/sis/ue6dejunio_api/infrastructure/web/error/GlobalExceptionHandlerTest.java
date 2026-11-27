@@ -192,7 +192,7 @@ class GlobalExceptionHandlerTest {
     /**
      * The one failure nobody can explain from the outside.
      *
-     * <p>The body a 500 returns says "Error interno del servidor" and nothing else — on purpose,
+     * <p>The body a 500 returns says an unexpected error happened and nothing else — on purpose,
      * because the caller must not be handed the internals. That leaves the log as the only place
      * the cause survives, and the handler wrote nothing there: every unexpected failure in
      * production died silent, with no stacktrace anywhere and no way to tell which request caused
@@ -226,6 +226,8 @@ class GlobalExceptionHandlerTest {
                         requestTo("/api/does-not-exist"));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(response.getBody().message())
+                .isEqualTo(GlobalExceptionHandler.ROUTE_NOT_FOUND_MESSAGE);
         assertThat(logged.list).isEmpty();
     }
 
@@ -243,6 +245,7 @@ class GlobalExceptionHandlerTest {
                 handler.handleGeneric(new AsyncRequestTimeoutException(), requestTo("/api/pdc"));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(response.getBody().message()).isEqualTo(GlobalExceptionHandler.TIMEOUT_MESSAGE);
         assertThat(logged.list)
                 .singleElement()
                 .satisfies(

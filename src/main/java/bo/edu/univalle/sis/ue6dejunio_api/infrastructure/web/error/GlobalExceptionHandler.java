@@ -27,14 +27,57 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    static final String BAD_CREDENTIALS_MESSAGE =
+            "Correo o contraseña incorrectos. Revisa que estén bien escritos; si olvidaste tu"
+                    + " contraseña, usa «¿Olvidaste tu contraseña?».";
+    static final String ACCESS_DENIED_MESSAGE =
+            "No tienes permiso para realizar esta acción. Si crees que es un error, comunícate"
+                    + " con el Director.";
+    static final String SERVER_ERROR_MESSAGE =
+            "Ocurrió un error inesperado en el servidor. Intenta de nuevo en unos minutos; si el"
+                    + " problema continúa, comunícate con el Director.";
+    static final String MODEL_UNAVAILABLE_MESSAGE =
+            "El modelo de predicción no está disponible en este momento. Intenta de nuevo en unos"
+                    + " minutos.";
+    static final String MODEL_REJECTED_MESSAGE =
+            "El modelo de predicción no pudo procesar los datos enviados. Intenta de nuevo más"
+                    + " tarde; si el problema continúa, comunícate con el Director.";
+    static final String DUPLICATE_MESSAGE =
+            "Ya existe un registro con esos datos. Revisa que no esté duplicado.";
+    static final String UNREADABLE_BODY_MESSAGE =
+            "Los datos enviados no tienen el formato esperado. Revisa el formulario e intenta de"
+                    + " nuevo.";
+    static final String INVALID_INPUT_MESSAGE =
+            "Hay datos inválidos en el formulario. Revisa los campos marcados e intenta de nuevo.";
+    static final String INVALID_FIELD_FALLBACK = "Este valor no es válido.";
+    static final String ROUTE_NOT_FOUND_MESSAGE =
+            "La dirección solicitada no existe. Revisa el enlace o vuelve al inicio.";
+    static final String METHOD_NOT_ALLOWED_MESSAGE =
+            "La operación no está permitida de esta forma. Actualiza la página e intenta de nuevo.";
+    static final String MISSING_PARAMETER_MESSAGE =
+            "Falta el dato «%s» en la solicitud. Actualiza la página e intenta de nuevo.";
+    static final String TYPE_MISMATCH_MESSAGE =
+            "El valor «%s» no es válido para «%s». Actualiza la página e intenta de nuevo.";
+    static final String BAD_REQUEST_MESSAGE =
+            "La solicitud no es válida. Actualiza la página e intenta de nuevo.";
+    static final String CLIENT_ERROR_MESSAGE =
+            "No se pudo procesar la solicitud. Actualiza la página e intenta de nuevo.";
+    static final String TIMEOUT_MESSAGE =
+            "El servidor tardó demasiado en responder. Intenta de nuevo en unos minutos.";
+
+    /** Longest raw value echoed back in a type-mismatch message, so a pasted blob stays out. */
+    private static final int MAX_ECHOED_VALUE = 40;
 
     private final boolean includeMessage;
     private final boolean includeBindingErrors;
@@ -48,7 +91,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({InvalidCredentialsException.class, BadCredentialsException.class})
     public ResponseEntity<ErrorResponse> handleBadCredentials(HttpServletRequest req) {
-        return build(HttpStatus.UNAUTHORIZED, "Unauthorized", "Credenciales inválidas", req);
+        return build(HttpStatus.UNAUTHORIZED, "Unauthorized", BAD_CREDENTIALS_MESSAGE, req);
     }
 
     @ExceptionHandler(UserInactiveException.class)
@@ -59,7 +102,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ErrorResponse> handleAccessDenied(HttpServletRequest req) {
-        return build(HttpStatus.FORBIDDEN, "Forbidden", "Acceso denegado", req);
+        return build(HttpStatus.FORBIDDEN, "Forbidden", ACCESS_DENIED_MESSAGE, req);
     }
 
     @ExceptionHandler(ForbiddenException.class)
@@ -101,12 +144,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleModelRejected(
             RiskModelRejectedException ex, HttpServletRequest req) {
         log.error("The prediction model refused the batch", ex);
-        return build(
-                HttpStatus.BAD_GATEWAY,
-                "Bad Gateway",
-                "El modelo rechazó los datos enviados. No es una caída del servicio: hay un "
-                        + "desacuerdo entre lo que el sistema mandó y lo que el modelo acepta.",
-                req);
+        return build(HttpStatus.BAD_GATEWAY, "Bad Gateway", MODEL_REJECTED_MESSAGE, req);
     }
 
     /**
@@ -123,7 +161,7 @@ public class GlobalExceptionHandler {
         return build(
                 HttpStatus.SERVICE_UNAVAILABLE,
                 "Service Unavailable",
-                "El modelo de predicción no está disponible en este momento.",
+                MODEL_UNAVAILABLE_MESSAGE,
                 req);
     }
 
@@ -167,18 +205,14 @@ public class GlobalExceptionHandler {
             return build(
                     HttpStatus.INTERNAL_SERVER_ERROR,
                     "Internal Server Error",
-                    "Error interno del servidor",
+                    SERVER_ERROR_MESSAGE,
                     req);
         }
         log.warn(
                 "Duplicate rejected by the database on {} {}",
                 req.getMethod(),
                 req.getRequestURI());
-        return build(
-                HttpStatus.CONFLICT,
-                "Conflict",
-                "El registro entra en conflicto con uno existente",
-                req);
+        return build(HttpStatus.CONFLICT, "Conflict", DUPLICATE_MESSAGE, req);
     }
 
     /**
@@ -229,11 +263,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> handleUnreadableBody(HttpServletRequest req) {
-        return build(
-                HttpStatus.BAD_REQUEST,
-                "Bad Request",
-                "El cuerpo de la peticion no se puede leer",
-                req);
+        return build(HttpStatus.BAD_REQUEST, "Bad Request", UNREADABLE_BODY_MESSAGE, req);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -246,7 +276,7 @@ public class GlobalExceptionHandler {
                                         detail(
                                                 fe.getField(),
                                                 fe.getDefaultMessage() == null
-                                                        ? "inválido"
+                                                        ? INVALID_FIELD_FALLBACK
                                                         : fe.getDefaultMessage()))
                         .toList(),
                 req);
@@ -301,7 +331,7 @@ public class GlobalExceptionHandler {
                 ErrorResponse.withDetails(
                         HttpStatus.BAD_REQUEST.value(),
                         "Bad Request",
-                        includeMessage ? "Datos de entrada inválidos" : null,
+                        includeMessage ? INVALID_INPUT_MESSAGE : null,
                         req.getRequestURI(),
                         includeBindingErrors ? details : List.of());
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
@@ -337,15 +367,57 @@ public class GlobalExceptionHandler {
                 if (status.is5xxServerError()) {
                     logTheFailure(ex, req);
                 }
-                return build(status, status.getReasonPhrase(), status.getReasonPhrase(), req);
+                return build(status, status.getReasonPhrase(), messageFor(ex, status), req);
             }
         }
         logTheFailure(ex, req);
         return build(
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 "Internal Server Error",
-                "Error interno del servidor",
+                SERVER_ERROR_MESSAGE,
                 req);
+    }
+
+    /**
+     * A parameter or path segment that cannot be converted to the type the endpoint expects — a
+     * UUID that is not one, a number that is text.
+     *
+     * <p>Unlike most of Spring's web exceptions this one does not implement {@code ErrorResponse},
+     * so it fell through to the catch-all and a mistyped link was reported as a server failure. The
+     * value is echoed so the person can see what was wrong, cut short so a pasted blob does not
+     * travel back whole.
+     */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> handleTypeMismatch(
+            MethodArgumentTypeMismatchException ex, HttpServletRequest req) {
+        return build(
+                HttpStatus.BAD_REQUEST,
+                "Bad Request",
+                TYPE_MISMATCH_MESSAGE.formatted(echoed(ex.getValue()), ex.getName()),
+                req);
+    }
+
+    private static String echoed(Object value) {
+        String text = String.valueOf(value);
+        return text.length() <= MAX_ECHOED_VALUE ? text : text.substring(0, MAX_ECHOED_VALUE) + "…";
+    }
+
+    /**
+     * What a person reads for a failure Spring already classified. The reason phrase stays in
+     * {@code error} for whoever reads the body as a machine; {@code message} is what the web shows.
+     */
+    private static String messageFor(Exception ex, HttpStatus status) {
+        if (ex instanceof MissingServletRequestParameterException missing) {
+            return MISSING_PARAMETER_MESSAGE.formatted(missing.getParameterName());
+        }
+        return switch (status) {
+            case NOT_FOUND -> ROUTE_NOT_FOUND_MESSAGE;
+            case METHOD_NOT_ALLOWED, UNSUPPORTED_MEDIA_TYPE, NOT_ACCEPTABLE ->
+                    METHOD_NOT_ALLOWED_MESSAGE;
+            case BAD_REQUEST -> BAD_REQUEST_MESSAGE;
+            case SERVICE_UNAVAILABLE -> TIMEOUT_MESSAGE;
+            default -> status.is5xxServerError() ? SERVER_ERROR_MESSAGE : CLIENT_ERROR_MESSAGE;
+        };
     }
 
     /**

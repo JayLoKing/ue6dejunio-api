@@ -32,8 +32,12 @@ import tools.jackson.databind.json.JsonMapper;
  */
 public class SecurityErrorResponder implements AuthenticationEntryPoint, AccessDeniedHandler {
 
-    static final String UNAUTHENTICATED_MESSAGE = "No autenticado o sesión vencida";
-    static final String ACCESS_DENIED_MESSAGE = "Acceso denegado";
+    static final String UNAUTHENTICATED_MESSAGE =
+            "Tu sesión venció o no has iniciado sesión. Vuelve a ingresar con tu correo y"
+                    + " contraseña.";
+
+    /** The same words the handler uses, so a 403 reads alike wherever it was decided. */
+    static final String ACCESS_DENIED_MESSAGE = GlobalExceptionHandler.ACCESS_DENIED_MESSAGE;
 
     private final AuthenticationEntryPoint bearerEntryPoint =
             new BearerTokenAuthenticationEntryPoint();

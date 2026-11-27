@@ -40,7 +40,10 @@ class SecurityErrorBodyIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.timestamp").exists())
                 .andExpect(jsonPath("$.status").value(403))
                 .andExpect(jsonPath("$.error").value("Forbidden"))
-                .andExpect(jsonPath("$.message").value("Acceso denegado"))
+                .andExpect(
+                        jsonPath("$.message")
+                                .value(
+                                        "No tienes permiso para realizar esta acción. Si crees que es un error, comunícate con el Director."))
                 .andExpect(jsonPath("$.path").value("/api/grades"));
     }
 
@@ -53,7 +56,10 @@ class SecurityErrorBodyIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.timestamp").exists())
                 .andExpect(jsonPath("$.status").value(401))
                 .andExpect(jsonPath("$.error").value("Unauthorized"))
-                .andExpect(jsonPath("$.message").value("No autenticado o sesión vencida"))
+                .andExpect(
+                        jsonPath("$.message")
+                                .value(
+                                        "Tu sesión venció o no has iniciado sesión. Vuelve a ingresar con tu correo y contraseña."))
                 .andExpect(jsonPath("$.path").value("/api/grades"));
     }
 
@@ -65,7 +71,10 @@ class SecurityErrorBodyIT extends AbstractIntegrationTest {
                 .andExpect(header().string("WWW-Authenticate", containsString("invalid_token")))
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.status").value(401))
-                .andExpect(jsonPath("$.message").value("No autenticado o sesión vencida"));
+                .andExpect(
+                        jsonPath("$.message")
+                                .value(
+                                        "Tu sesión venció o no has iniciado sesión. Vuelve a ingresar con tu correo y contraseña."));
     }
 
     /** The login's own 401 is the controller's, and keeps its own message. */
@@ -77,6 +86,9 @@ class SecurityErrorBodyIT extends AbstractIntegrationTest {
                                 .content(
                                         "{\"email\":\"nobody@ue6.test\",\"password\":\"wrong-pass\"}"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.message").value("Credenciales inválidas"));
+                .andExpect(
+                        jsonPath("$.message")
+                                .value(
+                                        "Correo o contraseña incorrectos. Revisa que estén bien escritos; si olvidaste tu contraseña, usa «¿Olvidaste tu contraseña?»."));
     }
 }
