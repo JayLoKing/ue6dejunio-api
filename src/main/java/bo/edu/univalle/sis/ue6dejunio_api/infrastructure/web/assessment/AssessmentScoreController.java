@@ -4,17 +4,22 @@ import bo.edu.univalle.sis.ue6dejunio_api.domain.exceptions.ValidationException;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.assessment.AssessmentScore;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.assessment.SetScoreCommand;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.assessment.IAssessmentScoreService;
+import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.assessment.IScoreSheetService;
 import bo.edu.univalle.sis.ue6dejunio_api.infrastructure.web.dto.AssessmentScoreResponse;
+import bo.edu.univalle.sis.ue6dejunio_api.infrastructure.web.dto.ScoreSheetResponse;
 import bo.edu.univalle.sis.ue6dejunio_api.infrastructure.web.dto.SetScoreRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,6 +30,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@Validated
 @RequestMapping("/api/assessment-scores")
 @Tag(
         name = "AssessmentScores",
@@ -33,9 +39,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class AssessmentScoreController {
 
     private final IAssessmentScoreService scoreService;
+    private final IScoreSheetService sheetService;
 
-    public AssessmentScoreController(IAssessmentScoreService scoreService) {
+    public AssessmentScoreController(
+            IAssessmentScoreService scoreService, IScoreSheetService sheetService) {
         this.scoreService = scoreService;
+        this.sheetService = sheetService;
     }
 
     @PostMapping
@@ -92,6 +101,22 @@ public class AssessmentScoreController {
                 scoreService.listByCriterion(criterionId).stream()
                         .map(AssessmentScoreResponse::from)
                         .toList());
+    }
+
+    /**
+     * The whole sheet of a subject and trimester in one request: its criteria, their activity items
+     * and every score. Guarded like the criteria list it contains, so it reaches nobody that list
+     * would not.
+     */
+    @GetMapping("/sheet")
+    @PreAuthorize("@authz.canReadClassGroup(authentication, #classGroupId)")
+    @Operation(
+            summary = "Planilla de notas de una materia+trimestre: criterios, actividades y notas")
+    public ResponseEntity<ScoreSheetResponse> sheet(
+            @RequestParam("id_class_group") UUID classGroupId,
+            @RequestParam @Min(1) @Max(3) Integer trimester) {
+        return ResponseEntity.ok(
+                ScoreSheetResponse.from(sheetService.sheet(classGroupId, trimester)));
     }
 
     @GetMapping
