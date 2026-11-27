@@ -45,6 +45,8 @@ class PasswordPolicyRequestTest {
                 "ABCDEFG1!", // no lowercase
                 "Abcdefgh!", // no digit
                 "Abcdefgh1", // no special character
+                "Abc def1!", // a space inside
+                "Clave segura 2", // spaces used to count as the special character
             })
     void aWeakPassword_isRefusedOnEveryRequestThatSetsOne(String weak) {
         assertThat(messagesOf(validator.validate(new ChangePasswordRequest("current", weak))))
@@ -54,7 +56,7 @@ class PasswordPolicyRequestTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"Abcdefg1!", "Mine-Own-Pass-9", "Clave segura 2"})
+    @ValueSource(strings = {"Abcdefg1!", "Mine-Own-Pass-9", "Abcdef1!"})
     void aStrongPassword_passes(String strong) {
         assertThat(validator.validate(new ChangePasswordRequest("current", strong))).isEmpty();
         assertThat(validator.validate(new ResetPasswordRequest("token", strong))).isEmpty();

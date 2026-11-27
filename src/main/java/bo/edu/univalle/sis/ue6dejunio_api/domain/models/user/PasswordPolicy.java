@@ -3,27 +3,30 @@ package bo.edu.univalle.sis.ue6dejunio_api.domain.models.user;
 /**
  * The one rule for a password a person chooses for themselves.
  *
- * <p>At least eight characters, with an uppercase letter, a lowercase letter, a digit and a
- * character that is neither. The web shows the same five requirements as a checklist under the
- * field; the API enforces them because the web is not the only thing that can post a body.
+ * <p>At least eight characters and no whitespace at all, with an uppercase letter, a lowercase
+ * letter, a digit and a special character. A special character is anything that is not a letter, a
+ * digit or whitespace, so a space can neither satisfy that requirement nor slip into the password:
+ * a trailing space typed by accident would otherwise be part of a secret nobody can retype. The web
+ * shows the same requirements as a checklist under the field; the API enforces them because the web
+ * is not the only thing that can post a body.
  *
  * <p>Compile-time constants, so a request DTO can name them inside {@code @Pattern} and every form
  * that sets a password reads the rule from here rather than from a copy that drifts. The temporary
  * password the school generates meets it too, so the first change is never asked for something the
  * account it replaces did not have.
  *
- * <p>Negated classes rather than {@code .*} in the lookaheads, so a line break counts as the
- * special character it is in the web's check instead of silently ending the match.
+ * <p>It governs only a password being chosen. Logging in and confirming the current password do not
+ * check it, so a password set under an older rule still works until its owner changes it.
  */
 public final class PasswordPolicy {
 
     public static final String REGEX =
-            "^(?=[^A-Z]*[A-Z])(?=[^a-z]*[a-z])(?=[^0-9]*[0-9])(?=[A-Za-z0-9]*[^A-Za-z0-9])"
-                    + "[\\s\\S]{8,}$";
+            "^(?=[^A-Z]*[A-Z])(?=[^a-z]*[a-z])(?=[^0-9]*[0-9])(?=[A-Za-z0-9\\s]*[^A-Za-z0-9\\s])"
+                    + "\\S{8,}$";
 
     public static final String MESSAGE =
-            "La contraseña debe tener al menos 8 caracteres, con una mayúscula, una minúscula,"
-                    + " un número y un carácter especial";
+            "La contraseña debe tener al menos 8 caracteres, sin espacios, con una mayúscula, una"
+                    + " minúscula, un número y un carácter especial.";
 
     private PasswordPolicy() {}
 }
