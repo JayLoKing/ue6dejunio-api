@@ -15,6 +15,13 @@ public interface IAssessmentEventDomain {
     List<AssessmentEvent> listByCriterion(UUID criterionId);
 
     /**
+     * Every activity item of the subject and trimester at once, grouped by criterion and in
+     * creation order inside each one: what {@link #listByCriterion} returns, for all the criteria
+     * together.
+     */
+    List<AssessmentEvent> listByClassGroupAndTrimester(UUID classGroupId, Integer trimester);
+
+    /**
      * Whether the criterion already holds activity items. Asked instead of trusting {@code
      * activity_name} alone, because criteria created before that column existed carry items with no
      * activity name.

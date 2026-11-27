@@ -68,6 +68,14 @@ public class AssessmentEventRepositoryAdapter implements IAssessmentEventDomain 
     }
 
     @Override
+    public List<AssessmentEvent> listByClassGroupAndTrimester(
+            UUID classGroupId, Integer trimester) {
+        return eventRepo.findByClassGroupAndTrimester(classGroupId, trimester).stream()
+                .map(this::toDomain)
+                .toList();
+    }
+
+    @Override
     public boolean hasItems(UUID criterionId) {
         return eventRepo.existsByCriterion_Id(criterionId);
     }
