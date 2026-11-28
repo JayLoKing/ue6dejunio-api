@@ -16,7 +16,8 @@ package bo.edu.univalle.sis.ue6dejunio_api.domain.models.user;
  * account it replaces did not have.
  *
  * <p>It governs only a password being chosen. Logging in and confirming the current password do not
- * check it, so a password set under an older rule still works until its owner changes it.
+ * check its strength, so a weaker password set under an older rule still works until its owner
+ * changes it. The login does refuse whitespace on its own, since no stored password contains any.
  */
 public final class PasswordPolicy {
 

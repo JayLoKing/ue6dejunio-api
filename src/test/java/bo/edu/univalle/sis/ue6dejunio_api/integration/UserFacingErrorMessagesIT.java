@@ -107,6 +107,60 @@ class UserFacingErrorMessagesIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.details").isArray());
     }
 
+    /** No password can contain whitespace, so the login refuses one before looking anyone up. */
+    @Test
+    void aLoginPasswordWithASpace_is400_withItsOwnMessage() throws Exception {
+        mvc.perform(
+                        post("/api/auth/login")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"email\":\"someone@ue6.test\","
+                                                + "\"password\":\"Secreta 123\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details[0].field").value("password"))
+                .andExpect(
+                        jsonPath("$.details[0].message")
+                                .value("La contraseña no puede tener espacios."));
+    }
+
+    /** A login password shorter than any the system ever issued is refused in Spanish. */
+    @Test
+    void aShortLoginPassword_is400_inSpanish() throws Exception {
+        mvc.perform(
+                        post("/api/auth/login")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"email\":\"someone@ue6.test\",\"password\":\"abc\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(
+                        jsonPath("$.details[0].message")
+                                .value("La contraseña debe tener entre 6 y 100 caracteres."));
+    }
+
+    /**
+     * The change-password door holds the new password to the policy, so a space in it is refused
+     * before the current password is even checked.
+     */
+    @Test
+    void aNewPasswordWithASpace_is400() throws Exception {
+        java.util.UUID me = seedUser("Teacher", false);
+
+        mvc.perform(
+                        post("/api/auth/change-password")
+                                .header("Authorization", "Bearer " + tokenFor(me, "Teacher"))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"currentPassword\":\"pwd\","
+                                                + "\"newPassword\":\"Nueva Clave1!\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details[0].field").value("newPassword"))
+                .andExpect(
+                        jsonPath("$.details[0].message")
+                                .value(
+                                        "La contraseña debe tener al menos 8 caracteres, sin"
+                                                + " espacios, con una mayúscula, una minúscula, un"
+                                                + " número y un carácter especial."));
+    }
+
     /**
      * A browser set to English must not turn the per-field messages English: the school reads
      * Spanish whatever the machine's language, and Hibernate Validator ships an English bundle that

@@ -40,9 +40,18 @@ class EmailRequestNormalizationTest {
         assertThat(validator.validate(request)).isEmpty();
     }
 
+    /**
+     * The password is never trimmed into something the person did not type: one with spaces is
+     * refused as it stands, since no password can contain them.
+     */
     @Test
-    void login_passwordKeepsItsSpaces() {
-        assertThat(new LoginRequest(CLEAN, " secret 123 ").password()).isEqualTo(" secret 123 ");
+    void login_passwordWithSpaces_isKeptAsTyped_andRefused() {
+        LoginRequest request = new LoginRequest(CLEAN, " secret 123 ");
+
+        assertThat(request.password()).isEqualTo(" secret 123 ");
+        assertThat(validator.validate(request))
+                .extracting(jakarta.validation.ConstraintViolation::getMessage)
+                .containsExactly("La contraseña no puede tener espacios.");
     }
 
     @Test
