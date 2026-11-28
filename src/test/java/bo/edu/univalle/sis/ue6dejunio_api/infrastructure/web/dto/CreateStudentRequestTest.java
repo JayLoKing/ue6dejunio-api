@@ -66,6 +66,22 @@ class CreateStudentRequestTest {
     }
 
     @Test
+    void genderOutsideMF_isRefusedInSpanishOnCreateAndEdit() {
+        String expected = "El género debe ser M (masculino) o F (femenino).";
+
+        assertThat(
+                        validator.validate(
+                                new CreateStudentRequest(null, null, "Ana", "Quispe", null, "X")))
+                .extracting(ConstraintViolation::getMessage)
+                .containsExactly(expected);
+        assertThat(
+                        validator.validate(
+                                new UpdateStudentRequest(null, null, "Ana", "Quispe", null, "X")))
+                .extracting(ConstraintViolation::getMessage)
+                .containsExactly(expected);
+    }
+
+    @Test
     void namesStayRequired() {
         CreateStudentRequest request = new CreateStudentRequest(null, null, " ", null, null, null);
 

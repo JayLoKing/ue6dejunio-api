@@ -34,9 +34,11 @@ public record SavePedagogicalReportRequest(
         // this point would refuse a body of any size. 4000 is what the PDC's prose already uses,
         // and it
         // is several times the longest section II the school's own documents carry.
-        @Size(max = 4000, message = "achievements no puede exceder 4000 caracteres")
+        @Size(max = 4000, message = "Los logros alcanzados no pueden exceder 4000 caracteres.")
                 String achievements,
-        @Size(max = 4000, message = "difficulties no puede exceder 4000 caracteres")
+        @Size(
+                        max = 4000,
+                        message = "Las dificultades encontradas no pueden exceder 4000 caracteres.")
                 String difficulties,
         // @NotNull on the element and not only @Valid on the list: @Valid cascades into the
         // elements
@@ -50,9 +52,15 @@ public record SavePedagogicalReportRequest(
         // classroom in this school comes near that. It is the same ceiling the service pages the
         // roster
         // at, so a request that fits a real course can never be refused by it.
-        @Valid @Size(max = 200, message = "failingStudents no puede exceder 200 estudiantes")
+        @Valid
+                @Size(
+                        max = 200,
+                        message =
+                                "La lista de estudiantes reprobados no puede tener más de 200 estudiantes.")
                 List<
-                                @NotNull(message = "failingStudents no admite elementos nulos")
+                                @NotNull(
+                                        message =
+                                                "La lista de estudiantes reprobados no puede tener filas vacías.")
                                 FailingStudentNote>
                         failingStudents) {
 
@@ -64,9 +72,17 @@ public record SavePedagogicalReportRequest(
      * tighter than section II — at the same 2000 the PDC's per-subject contents use.
      */
     public record FailingStudentNote(
-            @NotNull(message = "idCourseEnrollment es obligatorio") UUID idCourseEnrollment,
-            @Size(max = 2000, message = "actions no puede exceder 2000 caracteres") String actions,
-            @Size(max = 2000, message = "verificationSource no puede exceder 2000 caracteres")
+            @NotNull(message = "Cada estudiante reprobado debe indicar su inscripción.")
+                    UUID idCourseEnrollment,
+            @Size(
+                            max = 2000,
+                            message =
+                                    "Las acciones de cada estudiante no pueden exceder 2000"
+                                            + " caracteres.")
+                    String actions,
+            @Size(
+                            max = 2000,
+                            message = "La fuente de verificación no puede exceder 2000 caracteres.")
                     String verificationSource) {}
 
     /**

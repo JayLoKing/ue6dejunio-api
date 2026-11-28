@@ -3,8 +3,16 @@ package bo.edu.univalle.sis.ue6dejunio_api.infrastructure.web.dto;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.gradebook.PedagogicalReportDraft;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
+import jakarta.validation.ValidatorFactory;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -17,6 +25,55 @@ import org.junit.jupiter.api.Test;
  * report.
  */
 class SavePedagogicalReportRequestTest {
+
+    private static ValidatorFactory factory;
+    private static Validator validator;
+
+    @BeforeAll
+    static void setUp() {
+        factory = Validation.buildDefaultValidatorFactory();
+        validator = factory.getValidator();
+    }
+
+    @AfterAll
+    static void tearDown() {
+        factory.close();
+    }
+
+    @Test
+    void validation_namesEachFieldAsTheFormDoesInSpanish() {
+        String prose = "a".repeat(4001);
+        String cell = "a".repeat(2001);
+        List<SavePedagogicalReportRequest.FailingStudentNote> notes =
+                Arrays.asList(
+                        new SavePedagogicalReportRequest.FailingStudentNote(null, cell, cell),
+                        null);
+
+        assertThat(validator.validate(new SavePedagogicalReportRequest(prose, prose, notes)))
+                .extracting(ConstraintViolation::getMessage)
+                .containsExactlyInAnyOrder(
+                        "Los logros alcanzados no pueden exceder 4000 caracteres.",
+                        "Las dificultades encontradas no pueden exceder 4000 caracteres.",
+                        "La lista de estudiantes reprobados no puede tener filas vacías.",
+                        "Cada estudiante reprobado debe indicar su inscripción.",
+                        "Las acciones de cada estudiante no pueden exceder 2000 caracteres.",
+                        "La fuente de verificación no puede exceder 2000 caracteres.");
+    }
+
+    @Test
+    void validation_tooManyFailingStudents_isRefusedInSpanish() {
+        List<SavePedagogicalReportRequest.FailingStudentNote> notes =
+                Collections.nCopies(
+                        201,
+                        new SavePedagogicalReportRequest.FailingStudentNote(
+                                UUID.randomUUID(), null, null));
+
+        assertThat(validator.validate(new SavePedagogicalReportRequest(null, null, notes)))
+                .extracting(ConstraintViolation::getMessage)
+                .containsExactly(
+                        "La lista de estudiantes reprobados no puede tener más de 200"
+                                + " estudiantes.");
+    }
 
     @Test
     void toDraft_fieldOmitted_leavesTheNotesNullSoTheSaveSaysNothingAboutSectionFour() {

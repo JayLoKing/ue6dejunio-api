@@ -24,7 +24,8 @@ public record UpdateStudentRequest(
         @NotBlank @Size(max = 100) String names,
         @NotBlank @Size(max = 100) String lastNames,
         @Past @JsonFormat(pattern = "yyyy-MM-dd") LocalDate birthDate,
-        @Pattern(regexp = "^[MF]$", message = "gender debe ser M o F") String gender) {
+        @Pattern(regexp = "^[MF]$", message = "El género debe ser M (masculino) o F (femenino).")
+                String gender) {
 
     public UpdateStudentRequest {
         rudeCode = CreateStudentRequest.blankToNull(rudeCode);
