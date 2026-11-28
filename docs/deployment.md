@@ -53,6 +53,13 @@ The browser URL is `http://localhost:8080`. VITE_API_URL must be an absolute bro
 URL ending in `/api`, with no trailing slash; the local example uses the same origin.
 Never use `http://api:8090` as a browser URL. Rebuild web when this value changes.
 
+## Local defense bundle
+
+For an offline single-laptop copy (prebuilt images, fictitious seed, Mailpit), use
+`compose.bundle.yaml` and `docker/bundle/build-bundle.sh`; see [local-bundle.md](local-bundle.md).
+Build images from an LF export: a Windows checkout with `core.autocrlf=true` writes CRLF
+shell scripts, and the db init/restore scripts and the API healthcheck then fail.
+
 ## Database initialization and persistence
 
 PostgreSQL 18 persists at `/var/lib/postgresql`, in the project's named `database`
