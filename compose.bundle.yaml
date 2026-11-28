@@ -1,0 +1,152 @@
+# Offline, single-machine bundle for the thesis defense laptop.
+#
+# Standalone on purpose, not an override of compose.yaml: the target machine has no
+# repositories, so every `build:` context of compose.yaml would point at nothing, and
+# removing it from an override needs `!reset` per service. This file only names images
+# that `docker load` already put on the machine; `pull_policy: never` makes a missing
+# image an error instead of a download or a build.
+#
+# The browser runs on the same machine as Docker, so the system lives at
+# http://localhost:8080. That origin is baked into the web image (VITE_API_URL) and
+# repeated below in CORS_ORIGINS and FRONTEND_RESET_URL: change all three together.
+#
+# Paths are relative to this file. The bundle ships it as `compose.yaml` next to
+# `secrets/`, `models/` and `seed/`. See docs/local-bundle.md.
+# COMPOSE_PROJECT_NAME or `-p` overrides it; keep it stable, it names the database volume.
+name: ue6demo
+
+services:
+  db:
+    image: ue6/db:defense-2026-11
+    pull_policy: never
+    environment:
+      POSTGRES_DB: ue6dejunio
+      POSTGRES_USER: ue6_admin
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_admin_password
+      UE6_APP_USERNAME: ue6_app
+      UE6_APP_PASSWORD_FILE: /run/secrets/db_password
+      # Read only when the volume is empty. `restore` leaves an empty database for the
+      # seed dump (restore.sh); later starts ignore it.
+      UE6_DATABASE_MODE: ${UE6_DATABASE_MODE:-restore}
+      TZ: America/La_Paz
+    secrets: [db_admin_password, db_password]
+    volumes:
+      - database:/var/lib/postgresql
+      - ./seed:/seed:ro
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 1g
+    restart: unless-stopped
+    networks: [backend]
+
+  ia:
+    image: ue6/ia:defense-2026-11
+    pull_policy: never
+    platform: linux/amd64
+    environment:
+      UE6_MODELS_DIR: /models
+      UE6_API_HOST: 0.0.0.0
+      UE6_API_PORT: '8001'
+      UE6_API_TOKEN_FILE: /run/secrets/prediction_token
+    secrets: [prediction_token]
+    volumes:
+      - type: bind
+        source: ./models
+        target: /models
+        read_only: true
+        bind:
+          create_host_path: false
+    # TensorFlow plus the loaded forest: ~400 MiB after a 3951-row sweep (2026-11-28 smoke).
+    # The headroom is for TensorFlow's allocator spikes; total caps stay near 5.3 GiB.
+    mem_limit: 2560m
+    restart: unless-stopped
+    networks: [backend]
+
+  mailpit:
+    image: axllent/mailpit:v1.27.10
+    pull_policy: never
+    environment:
+      TZ: America/La_Paz
+      MP_MAX_MESSAGES: '500'
+    # Catches every mail the API sends (welcome, password reset); nothing leaves the machine.
+    ports: ['127.0.0.1:8025:8025']
+    mem_limit: 128m
+    restart: unless-stopped
+    networks: [backend]
+
+  api:
+    image: ue6/api:defense-2026-11
+    pull_policy: never
+    environment:
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+      SPRING_PROFILES_ACTIVE: prod
+      # Heap follows the container cap below instead of a quarter of the host's RAM
+      # (~600 MiB resident after login and a full sweep on the smoke run).
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
+      DB_HOST: db
+      DB_PORT: '5432'
+      DB_NAME: ue6dejunio
+      DB_USERNAME: ue6_app
+      APP_SECURITY_JWT_PUBLIC_KEY: file:/run/secrets/jwt_public
+      APP_SECURITY_JWT_PRIVATE_KEY: file:/run/secrets/jwt_private
+      PREDICTION_URL: http://ia:8001
+      CORS_ORIGINS: http://localhost:8080
+      FRONTEND_RESET_URL: http://localhost:8080/auth/reset-password
+      # Mailpit speaks plain SMTP without login; the defaults demand STARTTLS and auth.
+      MAIL_HOST: mailpit
+      MAIL_PORT: '1025'
+      MAIL_FROM: no-reply@ue6dejunio.local
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: 'false'
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: 'false'
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED: 'false'
+    secrets:
+      - source: db_password
+        target: DB_PASSWORD
+      - source: prediction_token
+        target: PREDICTION_TOKEN
+      - jwt_public
+      - jwt_private
+    depends_on:
+      db:
+        condition: service_healthy
+      ia:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    expose: ['8090']
+    mem_limit: 1536m
+    restart: unless-stopped
+    networks: [backend, frontend]
+
+  web:
+    image: ue6/web:defense-2026-11
+    pull_policy: never
+    ports: ['127.0.0.1:8080:8080']
+    depends_on:
+      api:
+        condition: service_healthy
+    mem_limit: 128m
+    restart: unless-stopped
+    networks: [frontend]
+
+secrets:
+  db_admin_password:
+    file: ./secrets/db_admin_password.txt
+  db_password:
+    file: ./secrets/db_password.txt
+  prediction_token:
+    file: ./secrets/prediction_token.txt
+  jwt_public:
+    file: ./secrets/jwt_public.pem
+  jwt_private:
+    file: ./secrets/jwt_private.pem
+
+volumes:
+  database:
+
+networks:
+  backend:
+  frontend:
