@@ -21,8 +21,14 @@ package bo.edu.univalle.sis.ue6dejunio_api.domain.models.user;
  */
 public final class PasswordPolicy {
 
+    /**
+     * {@code (?U)} turns on {@code UNICODE_CHARACTER_CLASS}, without which Java's whitespace class
+     * is ASCII-only: a non-breaking space pasted from a document would pass as a special character
+     * and stay in the password. The letter and digit ranges are literal, so they stay ASCII as the
+     * web defines them.
+     */
     public static final String REGEX =
-            "^(?=[^A-Z]*[A-Z])(?=[^a-z]*[a-z])(?=[^0-9]*[0-9])(?=[A-Za-z0-9\\s]*[^A-Za-z0-9\\s])"
+            "(?U)^(?=[^A-Z]*[A-Z])(?=[^a-z]*[a-z])(?=[^0-9]*[0-9])(?=[A-Za-z0-9\\s]*[^A-Za-z0-9\\s])"
                     + "\\S{8,}$";
 
     public static final String MESSAGE =

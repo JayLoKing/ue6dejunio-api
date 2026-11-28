@@ -27,6 +27,10 @@ class PasswordPolicyTest {
                 "Abcdefg1!\t", // a tab
                 "Abcdefg 1", // the space was the only "special" character
                 "Abcdefg 1!", // otherwise valid, still has a space
+                "Abc def1!", // a non-breaking space, which ASCII-only \s misses
+                "Abcdefg 1", // the non-breaking space was the only "special" character
+                "Abc def1!", // an em space
+                "Abc\tdef1!", // a tab in the middle
             })
     void anyWhitespace_isRejected(String password) {
         assertThat(RULE.matcher(password).matches()).isFalse();

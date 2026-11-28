@@ -8,6 +8,8 @@ import jakarta.validation.ValidatorFactory;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Every request that carries an email normalizes it on construction, so {@code @Email} validates
@@ -52,6 +54,29 @@ class EmailRequestNormalizationTest {
         assertThat(validator.validate(request))
                 .extracting(jakarta.validation.ConstraintViolation::getMessage)
                 .containsExactly("La contraseña no puede tener espacios.");
+    }
+
+    /**
+     * Java's {@code \s} is ASCII-only by default, so a non-breaking space pasted from a document
+     * would pass the rule it was meant to fail. Any Unicode whitespace is refused.
+     */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "secret 123", // a non-breaking space
+                "secret 123", // an em space
+                "secret\t123", // a tab
+            })
+    void login_passwordWithUnicodeWhitespace_isRefused(String password) {
+        assertThat(validator.validate(new LoginRequest(CLEAN, password)))
+                .extracting(jakarta.validation.ConstraintViolation::getMessage)
+                .containsExactly("La contraseña no puede tener espacios.");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"secret123", "Pandú#2026", "Abcdef1!"})
+    void login_passwordWithoutWhitespace_passes(String password) {
+        assertThat(validator.validate(new LoginRequest(CLEAN, password))).isEmpty();
     }
 
     @Test

@@ -47,6 +47,9 @@ class PasswordPolicyRequestTest {
                 "Abcdefgh1", // no special character
                 "Abc def1!", // a space inside
                 "Clave segura 2", // spaces used to count as the special character
+                "Clave segura2", // a non-breaking space used to count too
+                "Abc def1!", // an em space inside
+                "Abc\tdef1!", // a tab inside
             })
     void aWeakPassword_isRefusedOnEveryRequestThatSetsOne(String weak) {
         assertThat(messagesOf(validator.validate(new ChangePasswordRequest("current", weak))))
