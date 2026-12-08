@@ -15,6 +15,7 @@ import bo.edu.univalle.sis.ue6dejunio_api.application.services.academicyear.Clos
 import bo.edu.univalle.sis.ue6dejunio_api.application.services.courseenrollment.CourseEnrollmentService;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.exceptions.ConflictException;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.exceptions.ResourceNotFoundException;
+import bo.edu.univalle.sis.ue6dejunio_api.domain.exceptions.ValidationException;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.courseenrollment.EnrollConflict;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.courseenrollment.EnrollResult;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.courseenrollment.EnrollToCourseCommand;
@@ -28,7 +29,10 @@ import bo.edu.univalle.sis.ue6dejunio_api.domain.models.student.StudentStatusCha
 import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.academicyear.IAcademicYearDomain;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.courseenrollment.ICourseEnrollmentDomain;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.student.IStudentDomain;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -39,6 +43,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 /**
@@ -53,6 +58,10 @@ class CourseEnrollmentServiceEnrollTest {
 
     @Mock private IAcademicYearDomain academicYearDomain;
     @Mock private ClosedYearGuard closedYearGuard;
+
+    @Spy
+    private Clock clock =
+            Clock.fixed(Instant.parse("2026-12-08T15:00:00Z"), ZoneId.of("America/La_Paz"));
 
     @InjectMocks private CourseEnrollmentService service;
 
@@ -757,6 +766,39 @@ class CourseEnrollmentServiceEnrollTest {
 
         verify(enrollmentDomain, never()).saveEnrollment(any(), any());
         verify(studentDomain, never()).save(any());
+    }
+
+    /**
+     * A student typed in by hand is of school age; the form is told before anything is looked up.
+     */
+    @Test
+    void enrollOne_aBirthDateOutsideTheSchoolAge_isRefusedBeforeAnyWrite() {
+        CreateStudentCommand toddler =
+                new CreateStudentCommand("R1", "C1", "Ana", "Perez", LocalDate.of(2024, 1, 1), "F");
+
+        assertThatThrownBy(() -> service.enrollOne(cmd(courseId, List.of(toddler))))
+                .isInstanceOf(ValidationException.class)
+                .hasMessageContaining("entre 4 y 25");
+
+        verify(studentDomain, never()).save(any());
+        verify(enrollmentDomain, never()).saveEnrollment(any(), any());
+    }
+
+    /**
+     * The SIE roster and the school's spreadsheet are the record as the ministry or the school
+     * holds it: a row outside the age range is loaded, not refused, so a single odd date never
+     * blocks a class of forty.
+     */
+    @Test
+    void enroll_aRosterRowOutsideTheSchoolAge_isStillLoaded() {
+        UUID id = UUID.randomUUID();
+        rosterOf(student(id, "R1", "C1"));
+        CreateStudentCommand adult =
+                new CreateStudentCommand("R1", "C1", "Ana", "Perez", LocalDate.of(1990, 1, 1), "F");
+
+        service.enroll(cmd(courseId, List.of(adult)));
+
+        verify(enrollmentDomain).saveEnrollment(id, courseId);
     }
 
     /** The roster load reports the same cases instead of refusing the whole file. */

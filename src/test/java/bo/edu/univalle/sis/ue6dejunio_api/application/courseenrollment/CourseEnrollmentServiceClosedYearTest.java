@@ -16,6 +16,7 @@ import bo.edu.univalle.sis.ue6dejunio_api.domain.models.student.CreateStudentCom
 import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.academicyear.IAcademicYearDomain;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.courseenrollment.ICourseEnrollmentDomain;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.student.IStudentDomain;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -59,7 +60,8 @@ class CourseEnrollmentServiceClosedYearTest {
                                                 studentDomain,
                                                 enrollmentDomain,
                                                 academicYearDomain,
-                                                closedYearGuard)
+                                                closedYearGuard,
+                                                Clock.systemUTC())
                                         .enroll(command))
                 .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("cerrada");

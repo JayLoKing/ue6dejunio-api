@@ -1,6 +1,7 @@
 package bo.edu.univalle.sis.ue6dejunio_api.application.services.courseenrollment;
 
 import bo.edu.univalle.sis.ue6dejunio_api.application.services.academicyear.ClosedYearGuard;
+import bo.edu.univalle.sis.ue6dejunio_api.application.services.student.StudentBirthDateRule;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.exceptions.ConflictException;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.exceptions.ResourceNotFoundException;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.common.PageQuery;
@@ -22,6 +23,8 @@ import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.academicyear.IAcademicYea
 import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.courseenrollment.ICourseEnrollmentDomain;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.courseenrollment.ICourseEnrollmentService;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.student.IStudentDomain;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -49,16 +52,19 @@ public class CourseEnrollmentService implements ICourseEnrollmentService {
     private final ICourseEnrollmentDomain enrollmentDomain;
     private final IAcademicYearDomain academicYearDomain;
     private final ClosedYearGuard closedYearGuard;
+    private final Clock clock;
 
     public CourseEnrollmentService(
             IStudentDomain studentDomain,
             ICourseEnrollmentDomain enrollmentDomain,
             IAcademicYearDomain academicYearDomain,
-            ClosedYearGuard closedYearGuard) {
+            ClosedYearGuard closedYearGuard,
+            Clock clock) {
         this.studentDomain = studentDomain;
         this.enrollmentDomain = enrollmentDomain;
         this.academicYearDomain = academicYearDomain;
         this.closedYearGuard = closedYearGuard;
+        this.clock = clock;
     }
 
     @Override
@@ -70,6 +76,11 @@ public class CourseEnrollmentService implements ICourseEnrollmentService {
     @Override
     @Transactional
     public EnrollResult enrollOne(EnrollToCourseCommand command) {
+        // The school-age rule belongs to the hand-typed form only; enroll() (the SIE PDF and the
+        // spreadsheet) loads the roster as given, so it is checked here and not inside load().
+        LocalDate today = LocalDate.now(clock);
+        command.students()
+                .forEach(s -> StudentBirthDateRule.requireSchoolAge(s.birthDate(), today));
         return load(command, true);
     }
 

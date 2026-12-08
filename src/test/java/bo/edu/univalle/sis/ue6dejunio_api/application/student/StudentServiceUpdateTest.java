@@ -10,10 +10,14 @@ import static org.mockito.Mockito.when;
 import bo.edu.univalle.sis.ue6dejunio_api.application.services.student.StudentService;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.exceptions.DuplicateResourceException;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.exceptions.ResourceNotFoundException;
+import bo.edu.univalle.sis.ue6dejunio_api.domain.exceptions.ValidationException;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.student.Student;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.student.StudentDetails;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.student.IStudentDomain;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -22,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 /**
@@ -32,6 +37,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class StudentServiceUpdateTest {
 
     @Mock private IStudentDomain studentDomain;
+
+    @Spy
+    private Clock clock =
+            Clock.fixed(Instant.parse("2026-12-08T15:00:00Z"), ZoneId.of("America/La_Paz"));
+
     @InjectMocks private StudentService studentService;
 
     private final UUID id = UUID.randomUUID();
@@ -120,5 +130,46 @@ class StudentServiceUpdateTest {
         assertThatThrownBy(() -> studentService.update(id, details))
                 .isInstanceOf(ResourceNotFoundException.class);
         verify(studentDomain, never()).updateDetails(any(), any());
+    }
+
+    @Test
+    void aBirthDateMakingTheStudentTooYoung_isRefusedAndWritesNothing() {
+        when(studentDomain.findById(id)).thenReturn(Optional.of(student(id, null, null)));
+        StudentDetails toddler =
+                new StudentDetails(null, null, "Ana", "Quispe", LocalDate.of(2024, 6, 1), "F");
+
+        assertThatThrownBy(() -> studentService.update(id, toddler))
+                .isInstanceOf(ValidationException.class)
+                .hasMessageContaining("entre 4 y 25");
+        verify(studentDomain, never()).updateDetails(any(), any());
+    }
+
+    @Test
+    void aBirthDateFrom1999_isRefused() {
+        when(studentDomain.findById(id)).thenReturn(Optional.of(student(id, null, null)));
+        StudentDetails adult =
+                new StudentDetails(null, null, "Ana", "Quispe", LocalDate.of(1999, 1, 1), "F");
+
+        assertThatThrownBy(() -> studentService.update(id, adult))
+                .isInstanceOf(ValidationException.class);
+        verify(studentDomain, never()).updateDetails(any(), any());
+    }
+
+    /**
+     * A roster import may have stored a birth date outside the range. Editing another field of that
+     * student sends the same date back, and that must not lock the record.
+     */
+    @Test
+    void keepingAnImportedBirthDateOutsideTheRange_isAllowed() {
+        LocalDate imported = LocalDate.of(1990, 1, 1);
+        Student stored = student(id, null, null);
+        stored.setBirthDate(imported);
+        when(studentDomain.findById(id)).thenReturn(Optional.of(stored));
+        StudentDetails rename =
+                new StudentDetails(null, null, "Ana Maria", "Quispe", imported, "F");
+
+        studentService.update(id, rename);
+
+        verify(studentDomain).updateDetails(id, rename);
     }
 }

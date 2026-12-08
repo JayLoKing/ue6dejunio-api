@@ -28,7 +28,10 @@ import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.courseenrollment.ICourseE
 import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.event.IDomainEventPublisher;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.student.IStudentDomain;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.student.IStudentService;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -46,6 +49,7 @@ public class StudentService implements IStudentService {
     private final IAcademicYearDomain academicYearDomain;
     private final ICourseDomain courseDomain;
     private final ClosedYearGuard closedYearGuard;
+    private final Clock clock;
 
     public StudentService(
             IStudentDomain studentDomain,
@@ -53,13 +57,15 @@ public class StudentService implements IStudentService {
             IDomainEventPublisher events,
             IAcademicYearDomain academicYearDomain,
             ICourseDomain courseDomain,
-            ClosedYearGuard closedYearGuard) {
+            ClosedYearGuard closedYearGuard,
+            Clock clock) {
         this.studentDomain = studentDomain;
         this.courseEnrollmentDomain = courseEnrollmentDomain;
         this.events = events;
         this.academicYearDomain = academicYearDomain;
         this.courseDomain = courseDomain;
         this.closedYearGuard = closedYearGuard;
+        this.clock = clock;
     }
 
     @Override
@@ -80,7 +86,13 @@ public class StudentService implements IStudentService {
     @Override
     @Transactional
     public Student update(UUID id, StudentDetails details) {
-        getById(id);
+        Student current = getById(id);
+        // Only a birth date the edit changes is held to the school-age rule: a roster import may
+        // have stored one outside it, and sending that same date back with another fix must not
+        // lock the record.
+        if (!Objects.equals(details.birthDate(), current.getBirthDate())) {
+            StudentBirthDateRule.requireSchoolAge(details.birthDate(), LocalDate.now(clock));
+        }
         if (details.rudeCode() != null
                 && heldByAnother(studentDomain.findByRudeCodeIn(Set.of(details.rudeCode())), id)) {
             throw new DuplicateResourceException("rudeCode", details.rudeCode());

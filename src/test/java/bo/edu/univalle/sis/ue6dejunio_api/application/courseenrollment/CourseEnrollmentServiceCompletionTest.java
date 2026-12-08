@@ -22,7 +22,10 @@ import bo.edu.univalle.sis.ue6dejunio_api.domain.models.student.StudentDetails;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.academicyear.IAcademicYearDomain;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.courseenrollment.ICourseEnrollmentDomain;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.student.IStudentDomain;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -34,6 +37,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 /**
@@ -52,6 +56,10 @@ class CourseEnrollmentServiceCompletionTest {
     @Mock private ICourseEnrollmentDomain enrollmentDomain;
     @Mock private IAcademicYearDomain academicYearDomain;
     @Mock private ClosedYearGuard closedYearGuard;
+
+    @Spy
+    private Clock clock =
+            Clock.fixed(Instant.parse("2026-12-08T15:00:00Z"), ZoneId.of("America/La_Paz"));
 
     @InjectMocks private CourseEnrollmentService service;
 
