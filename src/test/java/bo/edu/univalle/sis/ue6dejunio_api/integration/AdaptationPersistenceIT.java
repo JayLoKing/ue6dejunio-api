@@ -51,7 +51,7 @@ class AdaptationPersistenceIT extends AbstractIntegrationTest {
                                         4,
                                         2,
                                         LocalDate.of(2026, 8, 3),
-                                        LocalDate.of(2026, 9, 4),
+                                        LocalDate.of(2026, 8, 28),
                                         "Fortalecemos la práctica de valores sociocomunitarios.",
                                         null,
                                         null,
