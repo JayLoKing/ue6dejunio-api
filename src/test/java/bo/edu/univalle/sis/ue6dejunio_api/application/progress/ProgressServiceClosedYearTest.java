@@ -12,8 +12,11 @@ import bo.edu.univalle.sis.ue6dejunio_api.application.services.progress.Progress
 import bo.edu.univalle.sis.ue6dejunio_api.domain.exceptions.ConflictException;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.pdc.PdcStatus;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.progress.CreateProgressCommand;
+import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.course.ICourseDomain;
+import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.pdc.IPdcDomain;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.progress.IProgressDomain;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -26,6 +29,8 @@ class ProgressServiceClosedYearTest {
 
     @Mock private IProgressDomain progressDomain;
     @Mock private ClosedYearGuard closedYearGuard;
+    @Mock private IPdcDomain pdcDomain;
+    @Mock private ICourseDomain courseDomain;
 
     @Test
     void create_inAClosedYear_isRefusedBeforeAnyWrite() {
@@ -45,7 +50,14 @@ class ProgressServiceClosedYearTest {
                         UUID.randomUUID());
 
         assertThatThrownBy(
-                        () -> new ProgressService(progressDomain, closedYearGuard).create(command))
+                        () ->
+                                new ProgressService(
+                                                progressDomain,
+                                                closedYearGuard,
+                                                pdcDomain,
+                                                courseDomain,
+                                                Clock.systemUTC())
+                                        .create(command))
                 .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("cerrada");
 
