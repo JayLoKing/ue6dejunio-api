@@ -17,13 +17,17 @@ import bo.edu.univalle.sis.ue6dejunio_api.domain.exceptions.ResourceNotFoundExce
 import bo.edu.univalle.sis.ue6dejunio_api.domain.exceptions.ValidationException;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.common.PageQuery;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.common.PageResult;
+import bo.edu.univalle.sis.ue6dejunio_api.domain.models.course.Course;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.pdc.CreatePdcCommand;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.pdc.Pdc;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.pdc.PdcStatus;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.pdc.UpdatePdcCommand;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.pdc.UpsertPdcSubjectCommand;
+import bo.edu.univalle.sis.ue6dejunio_api.domain.models.trimesterperiod.TrimesterPeriod;
+import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.course.ICourseDomain;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.event.IDomainEventPublisher;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.pdc.IPdcDomain;
+import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.trimesterperiod.ITrimesterPeriodDomain;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -49,6 +53,8 @@ class PdcServiceTest {
     @Mock private IDomainEventPublisher events;
 
     @Mock private ClosedYearGuard closedYearGuard;
+    @Mock private ICourseDomain courseDomain;
+    @Mock private ITrimesterPeriodDomain trimesterPeriods;
 
     @InjectMocks private PdcService pdcService;
 
@@ -204,6 +210,146 @@ class PdcServiceTest {
 
         assertThatThrownBy(() -> pdcService.create(command(4, september4, august1, null), user))
                 .isInstanceOf(ValidationException.class);
+    }
+
+    // ---- period inside the gestión and its trimester
+    // ---------------------------------------------
+
+    private static final Integer YEAR_ID = 9;
+
+    private void courseOfGestion2026() {
+        when(courseDomain.findById(courseId))
+                .thenReturn(
+                        Optional.of(
+                                new Course(
+                                        courseId, 1, "Primero", 1, "A", YEAR_ID, 2026, null, null,
+                                        true, false)));
+    }
+
+    private void trimesterTwoRuns(String start, String end) {
+        when(trimesterPeriods.findByAcademicYear(YEAR_ID))
+                .thenReturn(
+                        List.of(
+                                new TrimesterPeriod(
+                                        UUID.randomUUID(),
+                                        YEAR_ID,
+                                        2,
+                                        LocalDate.parse(start),
+                                        LocalDate.parse(end))));
+    }
+
+    private void readyToCreate() {
+        when(pdcDomain.courseExists(courseId)).thenReturn(true);
+        when(pdcDomain.existsByCoursePlanNumber(courseId, 2, 4)).thenReturn(false);
+    }
+
+    @Test
+    void create_periodOutsideTheGestionYear_isRefused() {
+        readyToCreate();
+        courseOfGestion2026();
+
+        assertThatThrownBy(
+                        () ->
+                                pdcService.create(
+                                        command(
+                                                4,
+                                                LocalDate.of(2025, 12, 1),
+                                                LocalDate.of(2026, 1, 15),
+                                                null),
+                                        user))
+                .isInstanceOf(ValidationException.class)
+                .hasMessageContaining("gestión 2026");
+        verify(pdcDomain, never()).save(any());
+    }
+
+    @Test
+    void create_periodSpillingOutOfItsTrimester_isRefused() {
+        readyToCreate();
+        courseOfGestion2026();
+        trimesterTwoRuns("2026-06-01", "2026-08-31");
+
+        // 3 Aug - 4 Sep runs past the end of trimester 2.
+        assertThatThrownBy(() -> pdcService.create(command(), user))
+                .isInstanceOf(ValidationException.class)
+                .hasMessageContaining("trimestre 2");
+        verify(pdcDomain, never()).save(any());
+    }
+
+    @Test
+    void create_periodInsideItsTrimester_isSaved() {
+        UUID planId = UUID.randomUUID();
+        readyToCreate();
+        courseOfGestion2026();
+        trimesterTwoRuns("2026-06-01", "2026-09-30");
+        when(pdcDomain.classGroupIdsTaughtBy(courseId, user)).thenReturn(List.of(planId));
+        when(pdcDomain.save(any(Pdc.class))).thenReturn(pdcWithStatus(planId, PdcStatus.DRAFT));
+        when(pdcDomain.addSubjects(eq(planId), anyList()))
+                .thenReturn(pdcWithStatus(planId, PdcStatus.DRAFT));
+
+        pdcService.create(command(), user);
+
+        verify(pdcDomain).save(any(Pdc.class));
+    }
+
+    @Test
+    void update_periodMovedOutOfItsTrimester_isRefused() {
+        UUID id = UUID.randomUUID();
+        when(pdcDomain.findById(id)).thenReturn(Optional.of(pdcWithStatus(id, PdcStatus.DRAFT)));
+        courseOfGestion2026();
+        trimesterTwoRuns("2026-06-01", "2026-09-30");
+
+        assertThatThrownBy(
+                        () ->
+                                pdcService.update(
+                                        id,
+                                        new UpdatePdcCommand(
+                                                null,
+                                                null,
+                                                LocalDate.of(2026, 10, 15),
+                                                null,
+                                                null,
+                                                null),
+                                        user))
+                .isInstanceOf(ValidationException.class)
+                .hasMessageContaining("trimestre 2");
+        verify(pdcDomain, never()).save(any());
+    }
+
+    @Test
+    void update_periodOutsideTheGestionYear_isRefused() {
+        UUID id = UUID.randomUUID();
+        when(pdcDomain.findById(id)).thenReturn(Optional.of(pdcWithStatus(id, PdcStatus.DRAFT)));
+        courseOfGestion2026();
+
+        assertThatThrownBy(
+                        () ->
+                                pdcService.update(
+                                        id,
+                                        new UpdatePdcCommand(
+                                                null,
+                                                LocalDate.of(1999, 8, 3),
+                                                null,
+                                                null,
+                                                null,
+                                                null),
+                                        user))
+                .isInstanceOf(ValidationException.class)
+                .hasMessageContaining("gestión 2026");
+    }
+
+    /**
+     * An edit that leaves the period alone is not held to it: the Director may have moved the
+     * trimester after the plan was written, and that must not lock its objective.
+     */
+    @Test
+    void update_notTouchingThePeriod_doesNotCheckIt() {
+        UUID id = UUID.randomUUID();
+        when(pdcDomain.findById(id)).thenReturn(Optional.of(pdcWithStatus(id, PdcStatus.DRAFT)));
+        when(pdcDomain.save(any(Pdc.class))).thenAnswer(i -> i.getArgument(0));
+
+        pdcService.update(id, new UpdatePdcCommand(null, null, null, "Objetivo", null, null), user);
+
+        verify(courseDomain, never()).findById(any());
     }
 
     // Nobody opens a plan over subjects they do not teach — not even to cover a course that has

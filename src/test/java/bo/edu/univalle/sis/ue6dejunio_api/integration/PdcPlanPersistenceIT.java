@@ -57,7 +57,7 @@ class PdcPlanPersistenceIT extends AbstractIntegrationTest {
                 4,
                 2,
                 LocalDate.of(2026, 8, 3),
-                LocalDate.of(2026, 9, 4),
+                LocalDate.of(2026, 8, 28),
                 "Fortalecemos la práctica de valores sociocomunitarios.",
                 null,
                 null,
@@ -461,23 +461,23 @@ class PdcPlanPersistenceIT extends AbstractIntegrationTest {
     void aSecondPlanOfTheSameTrimesterIsAccepted() {
         pdcService.create(august(), teacher);
 
-        Pdc september =
+        Pdc july =
                 pdcService.create(
                         new CreatePdcCommand(
                                 course,
                                 5,
                                 2,
-                                LocalDate.of(2026, 9, 7),
-                                LocalDate.of(2026, 10, 2),
+                                LocalDate.of(2026, 7, 1),
+                                LocalDate.of(2026, 7, 31),
                                 null,
                                 null,
                                 null,
                                 List.of(mathGroup)),
                         teacher);
 
-        assertThat(september.getPlanNumber()).isEqualTo(5);
-        assertThat(september.getSubjects()).hasSize(1);
-        assertThat(september.getSubjects().get(0).classGroupId()).isEqualTo(mathGroup);
+        assertThat(july.getPlanNumber()).isEqualTo(5);
+        assertThat(july.getSubjects()).hasSize(1);
+        assertThat(july.getSubjects().get(0).classGroupId()).isEqualTo(mathGroup);
         assertThat(languageGroup).isNotNull();
     }
 }

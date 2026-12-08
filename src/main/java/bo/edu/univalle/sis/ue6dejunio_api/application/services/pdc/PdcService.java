@@ -7,15 +7,19 @@ import bo.edu.univalle.sis.ue6dejunio_api.domain.exceptions.ResourceNotFoundExce
 import bo.edu.univalle.sis.ue6dejunio_api.domain.exceptions.ValidationException;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.common.PageQuery;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.common.PageResult;
+import bo.edu.univalle.sis.ue6dejunio_api.domain.models.course.Course;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.pdc.CreatePdcCommand;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.pdc.Pdc;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.pdc.PdcStatus;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.pdc.PdcStatusChanged;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.pdc.UpdatePdcCommand;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.pdc.UpsertPdcSubjectCommand;
+import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.course.ICourseDomain;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.event.IDomainEventPublisher;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.pdc.IPdcDomain;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.pdc.IPdcService;
+import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.trimesterperiod.ITrimesterPeriodDomain;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -41,9 +45,17 @@ public class PdcService implements IPdcService {
     private final IPdcDomain pdcDomain;
     private final IDomainEventPublisher events;
     private final ClosedYearGuard closedYearGuard;
+    private final ICourseDomain courseDomain;
+    private final ITrimesterPeriodDomain trimesterPeriods;
 
     public PdcService(
-            IPdcDomain pdcDomain, IDomainEventPublisher events, ClosedYearGuard closedYearGuard) {
+            IPdcDomain pdcDomain,
+            IDomainEventPublisher events,
+            ClosedYearGuard closedYearGuard,
+            ICourseDomain courseDomain,
+            ITrimesterPeriodDomain trimesterPeriods) {
+        this.courseDomain = courseDomain;
+        this.trimesterPeriods = trimesterPeriods;
         this.events = events;
         this.pdcDomain = pdcDomain;
         this.closedYearGuard = closedYearGuard;
@@ -69,6 +81,7 @@ public class PdcService implements IPdcService {
         if (c.periodEnd().isBefore(c.periodStart())) {
             throw new ValidationException("El periodo del PDC termina antes de empezar");
         }
+        requirePeriodInsideGestion(c.courseId(), c.trimester(), c.periodStart(), c.periodEnd());
 
         List<UUID> classGroupIds = resolveClassGroups(c, currentUserId);
 
@@ -163,6 +176,15 @@ public class PdcService implements IPdcService {
 
         if (pdc.getPeriodEnd().isBefore(pdc.getPeriodStart())) {
             throw new ValidationException("El periodo del PDC termina antes de empezar");
+        }
+        // Only an edit that moves the period is held to it: the Director may have reshaped the
+        // trimester after the plan was written, and that must not lock the rest of the plan.
+        if (c.periodStart() != null || c.periodEnd() != null) {
+            requirePeriodInsideGestion(
+                    pdc.getCourseId(),
+                    pdc.getTrimester(),
+                    pdc.getPeriodStart(),
+                    pdc.getPeriodEnd());
         }
         pdc.setUpdatedById(currentUserId);
         return pdcDomain.save(pdc);
@@ -324,6 +346,41 @@ public class PdcService implements IPdcService {
         // to the plan and the one V11 added to the subject block, are ON DELETE CASCADE. They go
         // with the draft they were written on rather than holding it back.
         pdcDomain.deleteById(id);
+    }
+
+    /**
+     * A plan covers days of its own gestión and, once the Director has configured that trimester,
+     * days inside it. A trimester with no period yet bounds nothing beyond the year.
+     */
+    private void requirePeriodInsideGestion(
+            UUID courseId, Integer trimester, LocalDate start, LocalDate end) {
+        Course course = courseDomain.findById(courseId).orElse(null);
+        if (course == null || course.year() == null) {
+            return;
+        }
+        int year = course.year();
+        if (start.getYear() != year || end.getYear() != year) {
+            throw new ValidationException(
+                    "El periodo del PDC debe estar dentro de la gestión " + year);
+        }
+        if (trimester == null) {
+            return;
+        }
+        trimesterPeriods.findByAcademicYear(course.academicYearId()).stream()
+                .filter(p -> p.trimester() == trimester)
+                .findFirst()
+                .filter(p -> start.isBefore(p.startDate()) || end.isAfter(p.endDate()))
+                .ifPresent(
+                        p -> {
+                            throw new ValidationException(
+                                    "El periodo del PDC debe estar dentro del trimestre "
+                                            + trimester
+                                            + " ("
+                                            + p.startDate()
+                                            + " a "
+                                            + p.endDate()
+                                            + ")");
+                        });
     }
 
     private void requireEditable(Pdc pdc, String action) {

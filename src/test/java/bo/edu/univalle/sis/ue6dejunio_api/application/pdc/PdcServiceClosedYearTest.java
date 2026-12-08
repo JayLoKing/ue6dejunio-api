@@ -15,8 +15,10 @@ import bo.edu.univalle.sis.ue6dejunio_api.domain.models.pdc.Pdc;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.pdc.PdcStatus;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.pdc.UpdatePdcCommand;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.pdc.UpsertPdcSubjectCommand;
+import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.course.ICourseDomain;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.event.IDomainEventPublisher;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.pdc.IPdcDomain;
+import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.trimesterperiod.ITrimesterPeriodDomain;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -34,13 +36,15 @@ class PdcServiceClosedYearTest {
     @Mock private IPdcDomain pdcDomain;
     @Mock private IDomainEventPublisher events;
     @Mock private ClosedYearGuard closedYearGuard;
+    @Mock private ICourseDomain courseDomain;
+    @Mock private ITrimesterPeriodDomain trimesterPeriods;
 
     private final UUID user = UUID.randomUUID();
     private final UUID courseId = UUID.randomUUID();
     private final UUID planId = UUID.randomUUID();
 
     private PdcService service() {
-        return new PdcService(pdcDomain, events, closedYearGuard);
+        return new PdcService(pdcDomain, events, closedYearGuard, courseDomain, trimesterPeriods);
     }
 
     private static ConflictException closed() {
