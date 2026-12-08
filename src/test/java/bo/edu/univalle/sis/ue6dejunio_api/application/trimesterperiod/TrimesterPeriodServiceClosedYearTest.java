@@ -14,6 +14,7 @@ import bo.edu.univalle.sis.ue6dejunio_api.domain.exceptions.ConflictException;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.trimesterperiod.CreateTrimesterPeriodCommand;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.trimesterperiod.TrimesterPeriod;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.trimesterperiod.UpdateTrimesterPeriodCommand;
+import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.academicyear.IAcademicYearDomain;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.trimesterperiod.ITrimesterPeriodDomain;
 import java.time.LocalDate;
 import java.util.Optional;
@@ -31,11 +32,12 @@ class TrimesterPeriodServiceClosedYearTest {
 
     @Mock private ITrimesterPeriodDomain domain;
     @Mock private ClosedYearGuard closedYearGuard;
+    @Mock private IAcademicYearDomain years;
 
     private final UUID id = UUID.randomUUID();
 
     private TrimesterPeriodService service() {
-        return new TrimesterPeriodService(domain, closedYearGuard);
+        return new TrimesterPeriodService(domain, closedYearGuard, years);
     }
 
     private void yearIsClosed() {

@@ -92,13 +92,13 @@ class TrimesterPeriodIT extends AbstractIntegrationTest {
                         Integer.class);
         jdbc.update(
                 "INSERT INTO academic_trimesters (id_academic_year, trimester, start_date, end_date) "
-                        + "VALUES (?, 1, DATE '2026-02-01', DATE '2026-05-31')",
+                        + "VALUES (?, 1, DATE '2999-02-01', DATE '2999-05-31')",
                 freshYearId);
 
         // 05-31 overlaps T1's end date by one day.
         String body =
                 """
-            {"id_academic_year": %d, "trimester": 2, "start_date": "2026-05-31", "end_date": "2026-08-31"}
+            {"id_academic_year": %d, "trimester": 2, "start_date": "2999-05-31", "end_date": "2999-08-31"}
             """
                         .formatted(freshYearId);
 

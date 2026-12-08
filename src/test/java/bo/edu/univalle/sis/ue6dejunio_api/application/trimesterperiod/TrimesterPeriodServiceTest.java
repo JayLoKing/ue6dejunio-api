@@ -3,6 +3,8 @@ package bo.edu.univalle.sis.ue6dejunio_api.application.trimesterperiod;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -13,9 +15,11 @@ import bo.edu.univalle.sis.ue6dejunio_api.domain.exceptions.ConflictException;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.exceptions.DuplicateResourceException;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.exceptions.ResourceNotFoundException;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.exceptions.ValidationException;
+import bo.edu.univalle.sis.ue6dejunio_api.domain.models.catalog.AcademicYearItem;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.trimesterperiod.CreateTrimesterPeriodCommand;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.trimesterperiod.TrimesterPeriod;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.models.trimesterperiod.UpdateTrimesterPeriodCommand;
+import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.academicyear.IAcademicYearDomain;
 import bo.edu.univalle.sis.ue6dejunio_api.domain.ports.trimesterperiod.ITrimesterPeriodDomain;
 import java.time.LocalDate;
 import java.util.List;
@@ -36,13 +40,105 @@ class TrimesterPeriodServiceTest {
 
     @Mock private ITrimesterPeriodDomain domain;
     @Mock private ClosedYearGuard closedYearGuard;
+    @Mock private IAcademicYearDomain years;
 
     private TrimesterPeriodService service;
     private static final Integer YEAR_ID = 1;
 
     @BeforeEach
     void setUp() {
-        service = new TrimesterPeriodService(domain, closedYearGuard);
+        service = new TrimesterPeriodService(domain, closedYearGuard, years);
+        lenient()
+                .when(years.findItem(YEAR_ID))
+                .thenReturn(Optional.of(new AcademicYearItem(YEAR_ID, 2026, true, false)));
+    }
+
+    private static CreateTrimesterPeriodCommand create(int trimester, String start, String end) {
+        return new CreateTrimesterPeriodCommand(
+                YEAR_ID, trimester, LocalDate.parse(start), LocalDate.parse(end));
+    }
+
+    private void yearHasNoOtherTrimester(int trimester, TrimesterPeriod... siblings) {
+        when(domain.academicYearExists(YEAR_ID)).thenReturn(true);
+        lenient()
+                .when(domain.existsByAcademicYearAndTrimester(YEAR_ID, trimester))
+                .thenReturn(false);
+        lenient().when(domain.findByAcademicYear(YEAR_ID)).thenReturn(List.of(siblings));
+    }
+
+    @Test
+    void create_startBeforeTheGestionYear_isRefusedAndSavesNothing() {
+        yearHasNoOtherTrimester(1);
+
+        assertThatThrownBy(() -> service.create(create(1, "2025-12-20", "2026-04-30")))
+                .isInstanceOf(ValidationException.class)
+                .hasMessageContaining("gestión 2026");
+        verify(domain, never()).save(any(), anyInt(), any(), any());
+    }
+
+    @Test
+    void create_endAfterTheGestionYear_isRefused() {
+        yearHasNoOtherTrimester(3);
+
+        assertThatThrownBy(() -> service.create(create(3, "2026-09-01", "2027-01-10")))
+                .isInstanceOf(ValidationException.class)
+                .hasMessageContaining("gestión 2026");
+    }
+
+    @Test
+    void create_onTheFirstAndLastDayOfTheYear_isAllowed() {
+        yearHasNoOtherTrimester(1);
+        when(domain.save(YEAR_ID, 1, LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-31")))
+                .thenReturn(period(UUID.randomUUID(), 1, "2026-01-01", "2026-12-31"));
+
+        TrimesterPeriod result = service.create(create(1, "2026-01-01", "2026-12-31"));
+
+        assertThat(result.trimester()).isEqualTo(1);
+    }
+
+    @Test
+    void create_secondTrimesterBeforeTheFirst_isRefused() {
+        yearHasNoOtherTrimester(2, period(UUID.randomUUID(), 1, "2026-06-01", "2026-08-31"));
+
+        assertThatThrownBy(() -> service.create(create(2, "2026-02-01", "2026-05-31")))
+                .isInstanceOf(ValidationException.class)
+                .hasMessageContaining("trimestre 1");
+        verify(domain, never()).save(any(), anyInt(), any(), any());
+    }
+
+    @Test
+    void create_secondTrimesterAfterTheThird_isRefused() {
+        yearHasNoOtherTrimester(2, period(UUID.randomUUID(), 3, "2026-02-01", "2026-05-31"));
+
+        assertThatThrownBy(() -> service.create(create(2, "2026-06-01", "2026-08-31")))
+                .isInstanceOf(ValidationException.class)
+                .hasMessageContaining("trimestre 3");
+    }
+
+    @Test
+    void update_firstTrimesterMovedAfterTheSecond_isRefused() {
+        UUID id = UUID.randomUUID();
+        TrimesterPeriod t1 = period(id, 1, "2026-02-01", "2026-05-31");
+        when(domain.findById(id)).thenReturn(Optional.of(t1));
+        when(domain.findByAcademicYear(YEAR_ID))
+                .thenReturn(List.of(t1, period(UUID.randomUUID(), 2, "2026-06-01", "2026-08-31")));
+
+        assertThatThrownBy(() -> service.update(id, range("2026-09-01", "2026-11-30")))
+                .isInstanceOf(ValidationException.class)
+                .hasMessageContaining("trimestre 2");
+        verify(domain, never()).update(any(), any(), any());
+    }
+
+    @Test
+    void update_outsideTheGestionYear_isRefused() {
+        UUID id = UUID.randomUUID();
+        when(domain.findById(id))
+                .thenReturn(Optional.of(period(id, 1, "2026-02-01", "2026-05-31")));
+
+        assertThatThrownBy(() -> service.update(id, range("1999-02-01", "2026-05-31")))
+                .isInstanceOf(ValidationException.class)
+                .hasMessageContaining("gestión 2026");
+        verify(domain, never()).update(any(), any(), any());
     }
 
     private static TrimesterPeriod period(UUID id, int trimester, String start, String end) {
